@@ -1,11 +1,86 @@
 # picture_deal
-用于带文字和检测框图片还原
 
-## 山火图像叠加检测与修复
+在本机自动去除监控图像上的遥测白字、红色检测框和类别文字。程序只读原图，修复图另存到输出目录。
 
-项目在本机定位设备遥测白字、红色检测框边线和类别标记。一次运行读取原图、自动处理并写出修复结果。原图以只读方式打开。
+## 换一台 Windows 电脑运行
 
-首次使用请按 [PowerShell 环境](#powershell-环境) 安装依赖，并按 [模型说明](models/README.md) 准备本地权重。仓库不含图像、模型权重或虚拟环境。使用默认路径时，请先创建 `input` 目录并放入待处理的图片。
+[下载代码 ZIP](https://github.com/DWTt1/picture_deal/archive/refs/heads/main.zip)，解压后进入能看到 `main.py`、`config.yaml` 和 `models` 的目录，在此处打开 **PowerShell**。以下命令都在这个目录执行。
+
+**日常修图只需完成下面四步。** ZIP 不含模型权重、图片或 Python 环境。默认流程用 CPU 运行 PaddleOCR 和 OpenCV，首次安装依赖和下载两个 OCR 模型时需要联网。只有选用 [LaMa 修复](#可选安装-lama) 时才需要 PyTorch 和第三个模型。
+
+### 1. 安装依赖
+
+使用 **64 位 Python 3.10**。如果 `py -3.10` 找不到解释器，请先安装 Python 3.10，或者在已有的 Python 3.10 环境（如 Conda）中用 `python -m venv .venv` 代替第一行。后续命令直接使用项目内的 Python，无需激活虚拟环境。
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements-ocr.txt
+.\.venv\Scripts\python.exe -m pip check
+```
+
+### 2. 下载并解压两个 OCR 模型
+
+整段复制到 PowerShell 执行。脚本从 Paddle 官方地址下载检测和识别模型，校验 SHA-256 后解压到 `models`。默认配置已指向这两个目录。
+
+```powershell
+$models = @{
+    'PP-OCRv5_mobile_det' = '50446E5D01AC2A73D5319C89513281F6578414C888C602F9AF13F93FEEFFFC58'
+    'PP-OCRv5_mobile_rec' = '566B9512B34E34A9F0DB54D87B51FA5A0B9ED2CF1AB7E49728CC0B8B5A64F414'
+}
+$base = 'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0'
+foreach ($model in $models.Keys) {
+    $file = "${model}_infer.tar"
+    $archive = Join-Path $env:TEMP $file
+    curl.exe -fL --retry 3 "$base/$file" -o $archive
+    if ($LASTEXITCODE -ne 0) { throw "下载失败 $file" }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $models[$model]) {
+        throw "文件校验失败，已停止解压 $file"
+    }
+    tar.exe -xf $archive -C .\models
+    if ($LASTEXITCODE -ne 0) { throw "解压失败 $file" }
+}
+```
+
+如果电脑上没有 `curl.exe` 或 `tar.exe`，可以用浏览器下载 [文字检测模型](https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_infer.tar) 和 [文字识别模型](https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_rec_infer.tar)，分别解压到 `models` 下。确保以下两个目录里都能直接看到 `inference.json`、`inference.pdiparams` 和 `inference.yml`，避免多套一层同名文件夹。
+
+```text
+models/
+├── PP-OCRv5_mobile_det_infer/
+└── PP-OCRv5_mobile_rec_infer/
+```
+
+### 3. 验证模型
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 main.py check
+```
+
+在输出中找到 `ocr`，确认 `status` 为“通过本地推理”。没有安装 PyTorch 时，`lama` 会显示“不可用”，默认修图仍可正常运行。若提示 OCR 本地模型不完整，先检查第 2 步的目录和文件名。
+
+### 4. 放入图片并开始修复
+
+创建输入目录，打开后放入原图。支持 JPG、JPEG、PNG、BMP 和单帧 TIFF。
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\input | Out-Null
+Invoke-Item .\input
+```
+
+先试一张并打开结果目录。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 main.py --limit 1
+Invoke-Item .\repaired\cleaned
+```
+
+确认效果后执行下面这条命令继续处理其余图片。以后在这台电脑上也只需放入新图并运行这条命令。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 main.py
+```
+
+修复图在 `repaired\cleaned`，前后对照在 `repaired\compare`。如需直接读取其他文件夹，见下方用法。
 
 ## 直接修复
 
@@ -48,25 +123,48 @@ output:
 
 可加 `--limit 10` 先试修少量图片。进度分母为输入图片总数，续跑时跳过的图片计入进度，`--limit` 只限制实际尝试数。原图、配置和处理版本相同且产物齐全时会跳过，缺失的产物可通过重跑补齐。输出目录里有其他来源的同名产物时，可使用新目录或明确使用 `--no-resume` 覆盖。
 
-## PowerShell 环境
+## 环境与路径
 
-已实测 Windows 11 x64、Python 3.10、PaddlePaddle 3.2.2 CPU、PaddleOCR 3.3.3、PaddleX 3.3.13。准备好项目专用 .venv 和 PP-OCRv5 mobile 模型后，可执行环境检查。
+已实测 Windows 11 x64、Python 3.10、PaddlePaddle 3.2.2 CPU、PaddleOCR 3.3.3、PaddleX 3.3.13。模型路径由 `config.yaml` 中的 `ocr.det_model_dir` 和 `ocr.rec_model_dir` 指定。Windows 下若模型路径含中文，程序会用临时目录加载权重。若系统临时目录也含中文，可把 `ocr.windows_model_temp_dir` 指向一个已创建、可写且路径只含 ASCII 字符的目录，例如 `D:/ocr_temp`。
 
-~~~powershell
-.\.venv\Scripts\python.exe -X utf8 main.py check
-~~~
+## 可选安装 LaMa
 
-在另一台机器上，从项目根目录执行以下命令。若已有 Conda Python 3.10，也可以用对应的解释器执行 -m venv .venv。
+默认的 `python main.py` 使用 OpenCV。若想在分阶段流程中用 LaMa 填补掩膜，请先完成上方 OCR 环境安装，再按设备选择一种 [PyTorch 安装方式](https://pytorch.org/get-started/previous-versions/#v2100)。
 
 ```powershell
-py -3.10 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements-ocr.txt
+# CPU 版
+.\.venv\Scripts\python.exe -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-按 [模型说明](models/README.md) 下载并解包权重。模型目录由 ocr.det_model_dir 和 ocr.rec_model_dir 配置，YAML 中的相对路径以配置文件所在目录为准。Windows Paddle 需要 ASCII 模型路径，程序会用 ASCII 临时目录加载中文路径下的本地权重。若系统临时目录也含非 ASCII 字符，可把 ocr.windows_model_temp_dir 指向一个已存在、可写的 ASCII 目录。
+```powershell
+# 支持 CUDA 12.8 的 NVIDIA 环境
+.\.venv\Scripts\python.exe -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+```
 
-ocr.use_gpu: auto 按 Paddle 的实际 CUDA 支持选设备。本项目使用 CPU 版 Paddle。驱动和系统 CUDA 沿用本机现状。PaddleOCR 2.x 适配需另配对应推理模型和字符表。[PaddleOCR 官方安装说明](https://www.paddleocr.ai/v3.3.2/en/version3.x/installation.html)
+下载 [big-lama.pt](https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt) 并校验。下载或校验失败时，脚本会在替换已有模型前停止。
+
+```powershell
+New-Item -ItemType Directory -Force -Path .\models\lama | Out-Null
+$url = 'https://github.com/enesmsahin/simple-lama-inpainting/releases/download/v0.1.0/big-lama.pt'
+$part = '.\models\lama\big-lama.pt.part'
+$expected = '7BA7AA7AC37A4D41FDBBEBA3A2AF7EAD18058552997E3A3CD1A3B2210C9E6B4C'
+curl.exe -fL --retry 3 $url -o $part
+if ($LASTEXITCODE -ne 0) {
+    throw 'LaMa 下载失败'
+} elseif ((Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $expected) {
+    throw 'LaMa 文件校验失败'
+} else {
+    Move-Item -LiteralPath $part -Destination .\models\lama\big-lama.pt -Force -ErrorAction Stop
+    .\.venv\Scripts\python.exe -X utf8 main.py check
+}
+```
+
+确认输出中 `lama.status` 为“通过本地推理”。对放在 `input` 的图片先生成掩膜，再用 LaMa 修复，结果写入 `output\cleaned`。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 main.py detect
+.\.venv\Scripts\python.exe -X utf8 main.py clean --backend lama --enable-lama
+```
 
 ## 独立检测命令
 
@@ -137,7 +235,7 @@ Invoke-Item .\artifacts\synthetic\evaluation\index.html
 # 仅用 OpenCV 试修，默认 Telea
 .\.venv\Scripts\python.exe -X utf8 main.py clean --backend opencv --limit 10
 
-# 使用本机已安装的 LaMa，自动为复杂区域选择后端
+# 已安装 LaMa 时，允许自动为复杂区域选择后端
 .\.venv\Scripts\python.exe -X utf8 main.py clean --enable-lama --limit 10
 Invoke-Item .\reports\clean-index.html
 
