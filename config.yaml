@@ -1,0 +1,120 @@
+input:
+  directory: ./input
+  recursive: true
+output:
+  directory: ./repaired
+  preserve_structure: true
+  overwrite: false      # 直接修复跳过同名产物。原图始终只读。
+  image_format: preserve # preserve、png、jpg、bmp 或 tiff
+  jpeg_quality: 98
+paths:
+  staged_output: ./output
+  reports: ./reports
+  logs: ./logs
+  state: ./state
+direct:
+  left_text_roi: [0, 0, 0.46, 0.40] # 左、上、右、下，按图片宽高取比例
+  text_box_padding: 3
+  max_text_box_ratio: 0.025
+  max_text_area_ratio: 0.10
+ocr:
+  enabled: true
+  use_gpu: auto
+  det_model_name: PP-OCRv5_mobile_det
+  rec_model_name: PP-OCRv5_mobile_rec
+  det_model_dir: ./models/PP-OCRv5_mobile_det_infer
+  rec_model_dir: ./models/PP-OCRv5_mobile_rec_infer
+  windows_model_temp_dir: null
+  cpu_threads: 4
+  tile_size: 1280
+  tile_overlap: 128
+  seam_margin: 16
+  max_seam_rechecks: 6
+  det_limit_side_len: 1280
+  confidence_threshold: 0.50
+  dedup_overlap: 0.78
+telemetry:
+  enabled: true
+  # 以下遥测分类参数仅用于显式的 detect 和 retry-failed。
+  use_spatial_grouping: true
+  white_min_value: 175
+  white_max_saturation: 60
+  min_white_fraction: 0.022
+  max_white_fraction: 0.68
+  min_local_contrast: 26
+  max_height_ratio: 1.9
+  align_in_heights: 1.3
+  row_gap_in_heights: 2.25
+  inline_gap_in_heights: 2.2
+red_overlay:
+  enabled: true
+  use_hsv: true
+  use_rectangle_detection: true
+  use_ocr_association: true
+  red_hsv:
+    lower1: [0, 80, 70]
+    upper1: [10, 255, 255]
+    lower2: [170, 80, 70]
+    upper2: [180, 255, 255]
+  classes: [烟雾, 火焰, 吊车, smoke, fire, flame]
+  min_labelled_side_px: 16  # 仅用于已识别红色类别字下的小框
+  min_side_px: 26
+  min_side_fraction: 0.013
+  max_axis_lines: 64
+  max_aspect_ratio: 14
+  min_line_coverage: 0.62
+  min_weak_line_coverage: 0.30
+  geometry_threshold: 0.88
+  associated_geometry_threshold: 0.80
+  min_line_thickness_budget: 6
+  max_line_thickness_fraction: 0.008
+  min_span_in_line_widths: 8
+  min_label_red_fraction: 0.045
+  max_label_red_fraction: 0.64
+  label_distance_in_heights: 2.0
+  label_confidence_threshold: 0.55
+  allow_incomplete_label_with_strong_box: true
+mask:
+  adaptive_dilation: true
+  text_padding_ratio: 0.055
+  text_min_padding: 1
+  text_max_padding: 2
+  edge_padding_ratio: 0.22
+  edge_max_padding: 3
+  save_intermediate_masks: true
+inpaint:
+  mode: hybrid
+  default_backend: opencv
+  opencv_method: telea
+  opencv_radius: 3.0
+  lama_enabled: false
+  lama_model_path: ./models/lama/big-lama.pt
+  lama_model_sha256: 7ba7aa7ac37a4d41fdbbeba3a2af7ead18058552997e3a3cd1a3b2210c9e6b4c
+  lama_cpu_fallback: true
+  lama_unavailable: opencv
+  lama_cpu_threads: 4
+  lama_tile_size: 768
+  lama_context: 96
+  thin_radius_p90: 3.5
+  thin_radius_max: 8
+  lama_wide_radius: 9
+  lama_component_ratio: 0.006
+  opencv_max_mask_ratio: 0.008
+  texture_min_mask_ratio: 0.009
+  texture_context_radius: 14
+  texture_canny_low: 50
+  texture_canny_high: 120
+  texture_edge_density: 0.14
+quality:
+  max_mask_ratio: 0.05
+  max_component_ratio: 0.015
+  max_box_interior_ratio: 0.035
+  generate_preview: true
+  generate_html: true
+  preview_width: 1100
+  html_page_size: 60
+processing:
+  device: auto
+  workers: 2
+  resume: true
+  batch_size: 4

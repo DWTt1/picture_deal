@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+/input/
+/output/
+/repaired/
+/docs/
+/[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+/reports/
+/logs/
+/state/
+/artifacts/
+/models/*
+!/models/README.md
